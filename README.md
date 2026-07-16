@@ -73,6 +73,35 @@ Current artifact:
 
 - `dist/fg_data_profiling_wasm-0.1.0-py2.py3-none-any.whl` (purelib; PyPI-compatible)
 
+## Publish to PyPI (GitHub Actions)
+
+The package is **not on PyPI yet**. Publishing is automated via [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) (OIDC) — no long-lived API token in the repo.
+
+### One-time PyPI setup
+
+1. Sign in at https://pypi.org/
+2. Open **Publishing** → **Add a new pending publisher** (project does not exist yet):
+   - **PyPI project name:** `fg-data-profiling-wasm`
+   - **Owner:** `awesome-wasm-packages`
+   - **Repository:** `fg-data-profiling-wasm`
+   - **Workflow name:** `publish.yml`
+   - **Environment name:** `pypi`
+3. In GitHub → **Settings → Environments** → create environment `pypi` (optional protection rules / required reviewers).
+
+### Publish a version
+
+```bash
+# bump version in VERSION + pyproject.toml (or)
+./scripts/sync-upstream.sh --bump patch
+git add -A && git commit -m "Release $(tr -d '[:space:]' < VERSION)"
+git tag "v$(tr -d '[:space:]' < VERSION)"
+git push && git push --tags
+```
+
+Then create a GitHub Release for that tag (or use the UI). The `Publish to PyPI` workflow builds the wheel and uploads it.
+
+You can also run the workflow manually: **Actions → Publish to PyPI → Run workflow**.
+
 ## Use in Pyodide
 
 ```python
