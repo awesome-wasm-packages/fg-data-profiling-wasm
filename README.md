@@ -1,6 +1,6 @@
 # fg-data-profiling-wasm
 
-Pyodide-friendly sketch of [fg-data-profiling](https://github.com/Data-Centric-AI-Community/fg-data-profiling) (formerly ydata-profiling / pandas-profiling).
+Pyodide-friendly fork of [fg-data-profiling](https://github.com/Data-Centric-AI-Community/fg-data-profiling) (formerly ydata-profiling / pandas-profiling).
 
 **You do not compile this package to WASM.** Upstream already ships as a pure-Python wheel (`py2.py3-none-any`). This fork only does dependency surgery so it can install and run under Pyodide.
 
@@ -19,25 +19,57 @@ Optional native extras remain under `[project.optional-dependencies] native` for
 ## Layout
 
 ```
-patches/          # small diffs applied on top of upstream src/
-scripts/          # materialize.sh — clone upstream + apply patches
-pyodide/          # install helper + dependency matrix
-examples/         # browser demo sketch
-pyproject.toml    # Pyodide-friendly dependency set
+src/                  # vendored upstream + patches
+patches/              # Pyodide-friendly diffs reapplied on each sync
+scripts/sync-upstream.sh
+upstream.lock.json    # pinned upstream ref + commit
+pyodide/              # install helper + dependency matrix
+pyproject.toml        # Pyodide-friendly dependency set
 ```
 
-Source is **not** vendored until you materialize it (keeps this sketch small and reviewable).
+## Upgrading from upstream
+
+Pinned upstream lives in [`upstream.lock.json`](upstream.lock.json).
+
+```bash
+# Is upstream ahead of our lock?
+make check-upstream
+# or: ./scripts/sync-upstream.sh --check
+
+# Pull latest develop (or whatever ref is in the lock), re-apply patches,
+# refresh dependency pins, update the lockfile
+make sync
+# or: ./scripts/sync-upstream.sh
+
+# Sync a release tag / other ref
+make sync-ref REF=v4.9.0
+# or: ./scripts/sync-upstream.sh --ref v4.9.0
+
+# After a successful sync, bump our PyPI version
+./scripts/sync-upstream.sh --bump patch
+
+# If a patch no longer applies: fix src/ by hand, then regenerate the patch series
+./scripts/sync-upstream.sh --regen-patches
+```
+
+Typical release flow after upstream moves:
+
+```bash
+./scripts/sync-upstream.sh --ref develop --bump patch
+python -m build
+# review git diff, commit, push, twine upload dist/*
+```
+
+A weekly GitHub Action (`.github/workflows/upstream-check.yml`) opens/comments on an issue when the lock is behind.
 
 ## Build a wheel
 
 ```bash
-chmod +x scripts/materialize.sh
-./scripts/materialize.sh          # clones upstream develop → src/ + applies patches
 python -m pip install build
-python -m build                   # → dist/*-py3-none-any.whl
+python -m build    # → dist/fg_data_profiling_wasm-*-py2.py3-none-any.whl
 ```
 
-Current build artifact (after materialize):
+Current artifact:
 
 - `dist/fg_data_profiling_wasm-0.1.0-py2.py3-none-any.whl` (purelib; PyPI-compatible)
 
@@ -84,4 +116,4 @@ Helpers live in [`pyodide/install.py`](pyodide/install.py); dependency notes in 
 
 ## Upstream
 
-Based on [Data-Centric-AI-Community/fg-data-profiling](https://github.com/Data-Centric-AI-Community/fg-data-profiling) (`develop`). MIT-licensed; see `LICENSE`.
+Based on [Data-Centric-AI-Community/fg-data-profiling](https://github.com/Data-Centric-AI-Community/fg-data-profiling). Tracked commit is in `upstream.lock.json`. MIT-licensed; see `LICENSE`.

@@ -33,40 +33,40 @@ classifiers = [
     "Topic :: Scientific/Engineering",
 ]
 
-# Core deps that work under Pyodide 0.29+ (stdlib packages + pure wheels).
-# Intentionally omitted hard deps from upstream:
-#   - numba        (JIT/LLVM; unused at runtime here)
-#   - minify-html  (Rust extension; lazy-imported; default off in this fork)
-#   - phik         (C++/pybind11; default correlation already off)
+# Core deps synced from upstream via ./scripts/sync-upstream.sh
+# (drops numba / minify-html / phik — see native extra).
+# >>> upstream-deps:start
 dependencies = [
-    "scipy>=1.8,<1.17",
-    "pandas>1.5,<3.0,!=1.4.0",
-    "matplotlib>=3.5,<=3.10",
-    "pydantic>=2,<3",
-    "PyYAML>=6.0.3,<6.1",
-    "jinja2>=3.1.6,<3.2",
-    # Keep image-path types; Pillow + PyWavelets ship in Pyodide
-    "visions[type_image_path]>=0.7.5,<0.8.2",
+    "scipy>=1.8, <1.17",
+    "pandas>1.5, <3.0, !=1.4.0",
+    "matplotlib>=3.5, <=3.10",
+    "pydantic>=2, <3",
+    "PyYAML>=6.0.3, <6.1",
+    "jinja2>=3.1.6, <3.2",
+    "visions[type_image_path]>=0.7.5, <0.8.2",
     "numpy>=1.22,<2.4",
     "filetype>=1.0.0",
-    "requests>=2.32.0,<3",
-    "tqdm>=4.66.3,<5",
-    "seaborn>=0.10.1,<0.14",
-    "multimethod>=1.4,<2",
-    "statsmodels>=0.13.2,<1",
-    "typeguard>=4,<5",
+    "requests>=2.32.0, <3",
+    "tqdm>=4.66.3, <5",
+    "seaborn>=0.10.1, <0.14",
+    "multimethod>=1.4, <2",
+    "statsmodels>=0.13.2, <1",
+    "typeguard>=4, <5",
     "imagehash==4.3.2",
     "wordcloud>=1.9.4",
-    "dacite>=1.9,<2",
+    "dacite>=1.9, <2",
 ]
+# <<< upstream-deps:end
 
 [project.optional-dependencies]
 # Native extras — not expected to work in the browser
+# >>> upstream-native:start
 native = [
     "minify-html>=0.15.0",
-    "phik>=0.12.5,<0.13",
+    "phik>=0.12.5, <0.13",
     "numba>=0.60,<0.63",
 ]
+# <<< upstream-native:end
 
 [project.urls]
 Homepage = "https://github.com/awesome-wasm-packages/fg-data-profiling-wasm"

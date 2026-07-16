@@ -1,0 +1,74 @@
+name: Upstream check
+
+on:
+  schedule:
+    # Mondays 15:00 UTC
+    - cron: "0 15 * * 1"
+  workflow_dispatch:
+  push:
+    paths:
+      - "upstream.lock.json"
+      - "scripts/sync-upstream.sh"
+      - ".github/workflows/upstream-check.yml"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for newer upstream commits
+        id: check
+        continue-on-error: true
+        run: |
+          chmod +x scripts/sync-upstream.sh
+          ./scripts/sync-upstream.sh --check
+
+      - name: Open / update tracking issue when behind
+        if: steps.check.outcome == 'failure'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = 'Upstream fg-data-profiling has new commits';
+            const body = [
+              'Automated check found that `upstream.lock.json` is behind upstream.',
+              '',
+              '### Upgrade',
+              '```bash',
+              './scripts/sync-upstream.sh',
+              './scripts/sync-upstream.sh --bump patch   # optional',
+              'python -m build',
+              '```',
+              '',
+              'If patches fail to apply: fix `src/`, then `./scripts/sync-upstream.sh --regen-patches`.',
+              '',
+              `Lock file: \`upstream.lock.json\``,
+              `Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}`,
+            ].join('\n');
+
+            const issues = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 30,
+            });
+            const existing = issues.data.find(i => i.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body: `Still behind upstream as of ${new Date().toISOString()}.\n\n` + body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+              });
+            }
