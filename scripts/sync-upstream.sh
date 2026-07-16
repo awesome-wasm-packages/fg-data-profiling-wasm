@@ -193,62 +193,9 @@ do_regen() {
 
   echo "==> Regenerating patches against $commit"
   clone_upstream "$commit" "$WORK_DIR"
-
-  python3 - "$WORK_DIR" "$ROOT" "$PATCH_DIR/0001-pyodide-friendly-defaults.patch" <<'PY'
-import pathlib, subprocess, sys, textwrap
-
-clean_root = pathlib.Path(sys.argv[1])
-ours_root = pathlib.Path(sys.argv[2])
-out_patch = pathlib.Path(sys.argv[3])
-
-files = [
-    "src/data_profiling/config.py",
-    "src/data_profiling/config_default.yaml",
-    "src/data_profiling/config_minimal.yaml",
-    "src/data_profiling/profile_report.py",
-]
-
-chunks = []
-for rel in files:
-    a = clean_root / rel
-    b = ours_root / rel
-    if not a.exists() or not b.exists():
-        raise SystemExit(f"missing file for patch regen: {rel}")
-    proc = subprocess.run(
-        ["diff", "-u", str(a), str(b)],
-        capture_output=True,
-        text=True,
-    )
-    # diff returns 1 when files differ
-    if proc.returncode not in (0, 1):
-        raise SystemExit(proc.stderr or f"diff failed for {rel}")
-    if proc.returncode == 0:
-        continue
-    body = proc.stdout
-    # Rewrite paths to repo-relative for git apply
-    body = body.replace(f"--- {a}", f"--- a/{rel}")
-    body = body.replace(f"+++ {b}", f"+++ b/{rel}")
-    chunks.append(body)
-
-if not chunks:
-    raise SystemExit("no differences found; nothing to regen")
-
-header = textwrap.dedent("""\
-    From: awesome-wasm-packages <noreply@local>
-    Subject: [PATCH] Make fg-data-profiling Pyodide-friendly
-
-    - Default minify_html to False (skip Rust minify-html)
-    - Soft-fail minify when the extension is missing
-    - Keep phi_k / numba as soft deps (already soft-imported)
-
-    ---
-""")
-out_patch.write_text(header + "\n".join(chunks))
-print(f"wrote {out_patch}")
-PY
-
+  python3 "$ROOT/scripts/_regen_patches.py" "$WORK_DIR"
   write_lock "$REF" "$commit"
-  echo "==> Patches regenerated"
+  echo "==> Patches regenerated (0001 pyodide + 0002 pandas3)"
 }
 
 do_sync() {

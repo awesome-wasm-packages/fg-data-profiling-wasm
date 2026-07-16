@@ -20,6 +20,12 @@ BLOCKED = {
     "phik",
 }
 
+# Fork-specific requirement overrides applied after each upstream sync.
+OVERRIDES = {
+    # This fork supports pandas 3; upstream still pins <3.0
+    "pandas": "pandas>1.5, <4.0, !=1.4.0",
+}
+
 START = "# >>> upstream-deps:start"
 END = "# <<< upstream-deps:end"
 NATIVE_START = "# >>> upstream-native:start"
@@ -44,8 +50,11 @@ def load_upstream_deps(path: Path) -> tuple[list[str], list[str]]:
     keep: list[str] = []
     native: list[str] = []
     for dep in deps:
-        if _norm_name(dep) in BLOCKED:
+        name = _norm_name(dep)
+        if name in BLOCKED:
             native.append(dep)
+        elif name in OVERRIDES:
+            keep.append(OVERRIDES[name])
         else:
             keep.append(dep)
     # Ensure blocked packages still appear in native even if already absent upstream

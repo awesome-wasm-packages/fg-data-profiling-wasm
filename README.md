@@ -13,6 +13,7 @@ Pyodide-friendly fork of [fg-data-profiling](https://github.com/Data-Centric-AI-
 | Soft-fail if minify is requested but missing | Safer in constrained environments |
 | Keep `phi_k` off (already upstream default) | Avoid needing `phik` |
 | Package name `fg-data-profiling-wasm` | Distinguish the Pyodide wheel from upstream |
+| Allow `pandas>=3` (`<4`) | Upstream still pins `<3.0`; this fork patches typeset/string paths |
 
 Optional native extras remain under `[project.optional-dependencies] native` for desktop use.
 
@@ -20,7 +21,7 @@ Optional native extras remain under `[project.optional-dependencies] native` for
 
 ```
 src/                  # vendored upstream + patches
-patches/              # Pyodide-friendly diffs reapplied on each sync
+patches/              # 0001 pyodide defaults + 0002 pandas3 compat (reapplied on sync)
 scripts/sync-upstream.sh
 upstream.lock.json    # pinned upstream ref + commit
 pyodide/              # install helper + dependency matrix
@@ -71,7 +72,7 @@ python -m build    # → dist/fg_data_profiling_wasm-*-py2.py3-none-any.whl
 
 Current artifact:
 
-- `dist/fg_data_profiling_wasm-0.1.0-py2.py3-none-any.whl` (purelib; PyPI-compatible)
+- `dist/fg_data_profiling_wasm-0.1.1-py2.py3-none-any.whl` (purelib; PyPI-compatible; pandas `<4`)
 
 ## Publish to PyPI (GitHub Actions)
 

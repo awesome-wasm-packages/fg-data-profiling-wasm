@@ -3,13 +3,6 @@ from typing import Any, Dict, Tuple
 import numpy as np
 import pandas as pd
 
-from data_profiling.utils.compat import pandas_version_info
-
-if pandas_version_info() >= (1, 5):
-    from pandas.core.arrays.integer import IntegerDtype
-else:
-    from pandas.core.arrays.integer import _IntegerDtype as IntegerDtype
-
 from data_profiling.config import Settings
 from data_profiling.model.summary_algorithms import (
     chi_square,
@@ -18,6 +11,8 @@ from data_profiling.model.summary_algorithms import (
     series_handle_nulls,
     series_hashable,
 )
+from data_profiling.utils.pandas_compat import is_nullable_integer_dtype
+
 
 
 def mad(arr: np.ndarray) -> np.ndarray:
@@ -112,8 +107,9 @@ def pandas_describe_numeric_1d(
 
     stats = summary
 
-    if isinstance(series.dtype, IntegerDtype):
+    if is_nullable_integer_dtype(series.dtype):
         stats.update(numeric_stats_pandas(series))
+        # Int64 → int64 (numpy) for histogram / mad helpers
         present_values = series.astype(str(series.dtype).lower())
         finite_values = present_values
     else:

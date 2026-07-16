@@ -876,7 +876,9 @@ def _prepare_heatmap_data(
         df = dataframe[cols].copy()
         sortbykey = sortby[0]
 
-    if df[sortbykey].dtype == "O":
+    from pandas.api import types as pdt
+
+    if pdt.is_object_dtype(df[sortbykey]) or pdt.is_string_dtype(df[sortbykey]):
         try:
             df[sortbykey] = pd.to_datetime(df[sortbykey])
         except Exception as ex:
@@ -889,7 +891,7 @@ def _prepare_heatmap_data(
         df[sortbykey], bins=nbins, include_lowest=True, labels=range(nbins)
     )
 
-    df = df.groupby([entity_column, "__bins"])[sortbykey].count()
+    df = df.groupby([entity_column, "__bins"], observed=False)[sortbykey].count()
     df = (
         df.reset_index()
         .pivot_table(values=sortbykey, index="__bins", columns=entity_column)

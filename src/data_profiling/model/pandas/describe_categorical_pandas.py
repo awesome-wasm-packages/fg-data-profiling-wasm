@@ -16,6 +16,7 @@ from data_profiling.model.summary_algorithms import (
     series_handle_nulls,
     series_hashable,
 )
+from data_profiling.utils.pandas_compat import stringify_non_null
 
 
 def get_character_counts_vc(vc: pd.Series) -> pd.Series:
@@ -232,12 +233,12 @@ def pandas_describe_categorical_1d(
     # Global info banner
     global _displayed_catvar_banner
 
-    # Make sure we deal with strings (Issue #100)
-    series = series.astype(str)
+    # Make sure we deal with strings (Issue #100). Nulls already dropped by decorator.
+    series = stringify_non_null(series)
 
     # Only run if at least 1 non-missing value
     value_counts = summary["value_counts_without_nan"]
-    value_counts.index = value_counts.index.astype(str)
+    value_counts.index = value_counts.index.map(str)
 
     summary["imbalance"] = column_imbalance_score(value_counts, len(value_counts))
 

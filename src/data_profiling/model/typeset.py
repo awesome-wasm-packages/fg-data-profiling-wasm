@@ -236,13 +236,17 @@ def typeset_types(config: Settings) -> Set[visions.VisionsBaseType]:
         @series_not_empty
         @series_handle_nulls
         def contains_op(series: pd.Series, state: dict) -> bool:
+            if pdt.is_bool_dtype(series):
+                return True
+            # Python bools in object columns (pandas < 3 often stores these as object)
             if pdt.is_object_dtype(series):
                 try:
-                    return series.isin({True, False}).all()
+                    return series.map(type).eq(bool).all() and series.isin(
+                        {True, False}
+                    ).all()
                 except:  # noqa: E722
                     return False
-
-            return pdt.is_bool_dtype(series)
+            return False
 
     class URL(visions.VisionsBaseType):
         @staticmethod

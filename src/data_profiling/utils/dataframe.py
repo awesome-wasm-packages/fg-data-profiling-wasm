@@ -7,7 +7,12 @@ from pathlib import Path
 from typing import Any, Optional
 
 import pandas as pd
-from pandas.core.util.hashing import hash_pandas_object
+
+try:
+    # Public API (pandas 1.x–3.x)
+    from pandas.util import hash_pandas_object
+except ImportError:  # pragma: no cover
+    from pandas.core.util.hashing import hash_pandas_object
 
 
 def warn_read(extension: str) -> None:

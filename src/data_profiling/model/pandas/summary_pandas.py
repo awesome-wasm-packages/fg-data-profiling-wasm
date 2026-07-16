@@ -39,8 +39,14 @@ def pandas_describe_1d(
     """
 
     # Make sure pd.NA is not in the series
+    from data_profiling.utils.versions import is_pandas_3_or_newer
+
     with optional_option_context("future.no_silent_downcasting", True):
-        series = series.fillna(np.nan).infer_objects(copy=False)
+        series = series.fillna(np.nan)
+        if is_pandas_3_or_newer():
+            series = series.infer_objects()
+        else:
+            series = series.infer_objects(copy=False)
 
     has_cast_type = _is_cast_type_defined(typeset, series.name)  # type:ignore
     cast_type = (

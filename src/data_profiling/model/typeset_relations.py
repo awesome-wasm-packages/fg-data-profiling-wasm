@@ -1,12 +1,12 @@
 import functools
 from typing import Callable, Dict
 
-import numpy as np
 import pandas as pd
 from pandas.api import types as pdt
 from visions.backends.pandas.series_utils import series_handle_nulls
 
 from data_profiling.config import Settings
+from data_profiling.utils.pandas_compat import series_as_strings
 from data_profiling.utils.versions import is_pandas_1
 
 
@@ -29,7 +29,7 @@ def string_is_bool(series: pd.Series, state: dict, k: Dict[str, bool]) -> bool:
     @series_handle_nulls
     @try_func
     def tester(s: pd.Series, state: dict) -> bool:
-        return s.str.lower().isin(k.keys()).all()
+        return s.astype("string").str.lower().isin(k.keys()).all()
 
     if isinstance(series.dtype, pd.CategoricalDtype):
         return False
@@ -38,7 +38,7 @@ def string_is_bool(series: pd.Series, state: dict, k: Dict[str, bool]) -> bool:
 
 
 def string_to_bool(series: pd.Series, state: dict, k: Dict[str, bool]) -> pd.Series:
-    return series.str.lower().map(k)
+    return series.astype("string").str.lower().map(k)
 
 
 def numeric_is_category(series: pd.Series, state: dict, k: Settings) -> bool:
@@ -48,21 +48,23 @@ def numeric_is_category(series: pd.Series, state: dict, k: Settings) -> bool:
 
 
 def to_category(series: pd.Series, state: dict) -> pd.Series:
-    hasnans = series.hasnans
-    val = series.astype(str)
-    if hasnans:
-        val = val.replace("nan", np.nan)
-        val = val.replace("<NA>", np.nan)
-
-    return val.astype("string")
+    # NA-preserving across pandas 2 (object/"nan") and pandas 3 (str dtype)
+    return series_as_strings(series)
 
 
 @series_handle_nulls
 def series_is_string(series: pd.Series, state: dict) -> bool:
-    if not all(isinstance(v, str) for v in series.values[0:5]):
-        return False
+    """True when non-null values are Python strings (works for object and pd 3 str)."""
     try:
-        return (series.astype(str).values == series.values).all()
+        sample = series.head(5).tolist()
+    except Exception:  # noqa: BLE001
+        sample = list(series.head(5).astype(object))
+
+    if not sample or not all(isinstance(v, str) for v in sample):
+        return False
+
+    try:
+        return bool(series.map(type).eq(str).all())
     except (TypeError, ValueError):
         return False
 
@@ -132,12 +134,11 @@ def to_bool(series: pd.Series) -> pd.Series:
 
 @series_handle_nulls
 def object_is_bool(series: pd.Series, state: dict) -> bool:
-    if pdt.is_object_dtype(series):
-        bool_set = {True, False}
-        try:
-            ret = all(item in bool_set for item in series)
-        except:  # noqa: E722
-            ret = False
-
-        return ret
-    return False
+    # Python bools stored in object columns (common pre-pandas-3); rarely needed on 3.x
+    if not pdt.is_object_dtype(series):
+        return False
+    bool_set = {True, False}
+    try:
+        return all(item in bool_set for item in series)
+    except:  # noqa: E722
+        return False

@@ -13,6 +13,7 @@ from data_profiling.model.summary_algorithms import (
     series_handle_nulls,
     series_hashable,
 )
+from data_profiling.utils.pandas_compat import stringify_non_null
 
 
 @series_hashable
@@ -33,11 +34,11 @@ def pandas_describe_text_1d(
         A dict containing calculated series description values.
     """
 
-    series = series.astype(str)
+    series = stringify_non_null(series)
 
     # Only run if at least 1 non-missing value
     value_counts = summary["value_counts_without_nan"]
-    value_counts.index = value_counts.index.astype(str)
+    value_counts.index = value_counts.index.map(str)
 
     summary.update({"first_rows": series.head(5)})
 

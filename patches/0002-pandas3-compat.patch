@@ -1,0 +1,393 @@
+From: awesome-wasm-packages <noreply@local>
+Subject: [PATCH] pandas 3 compatibility
+
+Applied after 0001-pyodide-friendly-defaults.patch.
+
+- NA-preserving string conversion / typeset updates
+- Public hash_pandas_object + nullable-int helpers
+- Drop pkg_resources; widen string/object dtype checks
+
+---
+--- a/src/data_profiling/model/typeset_relations.py	2026-07-16 11:10:38
++++ b/src/data_profiling/model/typeset_relations.py	2026-07-16 11:09:24
+@@ -1,12 +1,12 @@
+ import functools
+ from typing import Callable, Dict
+ 
+-import numpy as np
+ import pandas as pd
+ from pandas.api import types as pdt
+ from visions.backends.pandas.series_utils import series_handle_nulls
+ 
+ from data_profiling.config import Settings
++from data_profiling.utils.pandas_compat import series_as_strings
+ from data_profiling.utils.versions import is_pandas_1
+ 
+ 
+@@ -29,7 +29,7 @@
+     @series_handle_nulls
+     @try_func
+     def tester(s: pd.Series, state: dict) -> bool:
+-        return s.str.lower().isin(k.keys()).all()
++        return s.astype("string").str.lower().isin(k.keys()).all()
+ 
+     if isinstance(series.dtype, pd.CategoricalDtype):
+         return False
+@@ -38,7 +38,7 @@
+ 
+ 
+ def string_to_bool(series: pd.Series, state: dict, k: Dict[str, bool]) -> pd.Series:
+-    return series.str.lower().map(k)
++    return series.astype("string").str.lower().map(k)
+ 
+ 
+ def numeric_is_category(series: pd.Series, state: dict, k: Settings) -> bool:
+@@ -48,21 +48,23 @@
+ 
+ 
+ def to_category(series: pd.Series, state: dict) -> pd.Series:
+-    hasnans = series.hasnans
+-    val = series.astype(str)
+-    if hasnans:
+-        val = val.replace("nan", np.nan)
+-        val = val.replace("<NA>", np.nan)
++    # NA-preserving across pandas 2 (object/"nan") and pandas 3 (str dtype)
++    return series_as_strings(series)
+ 
+-    return val.astype("string")
+ 
+-
+ @series_handle_nulls
+ def series_is_string(series: pd.Series, state: dict) -> bool:
+-    if not all(isinstance(v, str) for v in series.values[0:5]):
++    """True when non-null values are Python strings (works for object and pd 3 str)."""
++    try:
++        sample = series.head(5).tolist()
++    except Exception:  # noqa: BLE001
++        sample = list(series.head(5).astype(object))
++
++    if not sample or not all(isinstance(v, str) for v in sample):
+         return False
++
+     try:
+-        return (series.astype(str).values == series.values).all()
++        return bool(series.map(type).eq(str).all())
+     except (TypeError, ValueError):
+         return False
+ 
+@@ -132,12 +134,11 @@
+ 
+ @series_handle_nulls
+ def object_is_bool(series: pd.Series, state: dict) -> bool:
+-    if pdt.is_object_dtype(series):
+-        bool_set = {True, False}
+-        try:
+-            ret = all(item in bool_set for item in series)
+-        except:  # noqa: E722
+-            ret = False
+-
+-        return ret
+-    return False
++    # Python bools stored in object columns (common pre-pandas-3); rarely needed on 3.x
++    if not pdt.is_object_dtype(series):
++        return False
++    bool_set = {True, False}
++    try:
++        return all(item in bool_set for item in series)
++    except:  # noqa: E722
++        return False
+
+--- a/src/data_profiling/model/typeset.py	2026-07-16 11:10:38
++++ b/src/data_profiling/model/typeset.py	2026-07-16 11:06:37
+@@ -236,14 +236,18 @@
+         @series_not_empty
+         @series_handle_nulls
+         def contains_op(series: pd.Series, state: dict) -> bool:
++            if pdt.is_bool_dtype(series):
++                return True
++            # Python bools in object columns (pandas < 3 often stores these as object)
+             if pdt.is_object_dtype(series):
+                 try:
+-                    return series.isin({True, False}).all()
++                    return series.map(type).eq(bool).all() and series.isin(
++                        {True, False}
++                    ).all()
+                 except:  # noqa: E722
+                     return False
++            return False
+ 
+-            return pdt.is_bool_dtype(series)
+-
+     class URL(visions.VisionsBaseType):
+         @staticmethod
+         def get_relations() -> Sequence[TypeRelation]:
+
+--- a/src/data_profiling/model/pandas/describe_numeric_pandas.py	2026-07-16 11:10:38
++++ b/src/data_profiling/model/pandas/describe_numeric_pandas.py	2026-07-16 11:06:43
+@@ -3,13 +3,6 @@
+ import numpy as np
+ import pandas as pd
+ 
+-from data_profiling.utils.compat import pandas_version_info
+-
+-if pandas_version_info() >= (1, 5):
+-    from pandas.core.arrays.integer import IntegerDtype
+-else:
+-    from pandas.core.arrays.integer import _IntegerDtype as IntegerDtype
+-
+ from data_profiling.config import Settings
+ from data_profiling.model.summary_algorithms import (
+     chi_square,
+@@ -18,8 +11,10 @@
+     series_handle_nulls,
+     series_hashable,
+ )
++from data_profiling.utils.pandas_compat import is_nullable_integer_dtype
+ 
+ 
++
+ def mad(arr: np.ndarray) -> np.ndarray:
+     """Median Absolute Deviation: a "Robust" version of standard deviation.
+     Indices variability of the sample.
+@@ -112,8 +107,9 @@
+ 
+     stats = summary
+ 
+-    if isinstance(series.dtype, IntegerDtype):
++    if is_nullable_integer_dtype(series.dtype):
+         stats.update(numeric_stats_pandas(series))
++        # Int64 → int64 (numpy) for histogram / mad helpers
+         present_values = series.astype(str(series.dtype).lower())
+         finite_values = present_values
+     else:
+
+--- a/src/data_profiling/model/pandas/describe_categorical_pandas.py	2026-07-16 11:10:38
++++ b/src/data_profiling/model/pandas/describe_categorical_pandas.py	2026-07-16 11:07:08
+@@ -16,6 +16,7 @@
+     series_handle_nulls,
+     series_hashable,
+ )
++from data_profiling.utils.pandas_compat import stringify_non_null
+ 
+ 
+ def get_character_counts_vc(vc: pd.Series) -> pd.Series:
+@@ -232,12 +233,12 @@
+     # Global info banner
+     global _displayed_catvar_banner
+ 
+-    # Make sure we deal with strings (Issue #100)
+-    series = series.astype(str)
++    # Make sure we deal with strings (Issue #100). Nulls already dropped by decorator.
++    series = stringify_non_null(series)
+ 
+     # Only run if at least 1 non-missing value
+     value_counts = summary["value_counts_without_nan"]
+-    value_counts.index = value_counts.index.astype(str)
++    value_counts.index = value_counts.index.map(str)
+ 
+     summary["imbalance"] = column_imbalance_score(value_counts, len(value_counts))
+ 
+
+--- a/src/data_profiling/model/pandas/describe_text_pandas.py	2026-07-16 11:10:38
++++ b/src/data_profiling/model/pandas/describe_text_pandas.py	2026-07-16 11:07:09
+@@ -13,6 +13,7 @@
+     series_handle_nulls,
+     series_hashable,
+ )
++from data_profiling.utils.pandas_compat import stringify_non_null
+ 
+ 
+ @series_hashable
+@@ -33,11 +34,11 @@
+         A dict containing calculated series description values.
+     """
+ 
+-    series = series.astype(str)
++    series = stringify_non_null(series)
+ 
+     # Only run if at least 1 non-missing value
+     value_counts = summary["value_counts_without_nan"]
+-    value_counts.index = value_counts.index.astype(str)
++    value_counts.index = value_counts.index.map(str)
+ 
+     summary.update({"first_rows": series.head(5)})
+ 
+
+--- a/src/data_profiling/model/pandas/summary_pandas.py	2026-07-16 11:10:38
++++ b/src/data_profiling/model/pandas/summary_pandas.py	2026-07-16 11:09:27
+@@ -39,8 +39,14 @@
+     """
+ 
+     # Make sure pd.NA is not in the series
++    from data_profiling.utils.versions import is_pandas_3_or_newer
++
+     with optional_option_context("future.no_silent_downcasting", True):
+-        series = series.fillna(np.nan).infer_objects(copy=False)
++        series = series.fillna(np.nan)
++        if is_pandas_3_or_newer():
++            series = series.infer_objects()
++        else:
++            series = series.infer_objects(copy=False)
+ 
+     has_cast_type = _is_cast_type_defined(typeset, series.name)  # type:ignore
+     cast_type = (
+
+--- a/src/data_profiling/utils/dataframe.py	2026-07-16 11:10:38
++++ b/src/data_profiling/utils/dataframe.py	2026-07-16 11:06:44
+@@ -7,9 +7,14 @@
+ from typing import Any, Optional
+ 
+ import pandas as pd
+-from pandas.core.util.hashing import hash_pandas_object
+ 
++try:
++    # Public API (pandas 1.x–3.x)
++    from pandas.util import hash_pandas_object
++except ImportError:  # pragma: no cover
++    from pandas.core.util.hashing import hash_pandas_object
+ 
++
+ def warn_read(extension: str) -> None:
+     """Warn the user when an extension is not supported.
+ 
+
+--- a/src/data_profiling/utils/versions.py	2026-07-16 11:10:38
++++ b/src/data_profiling/utils/versions.py	2026-07-16 11:08:31
+@@ -1,14 +1,11 @@
+ try:
+     from importlib.metadata import version
+-except ImportError:
+-    import pkg_resources
++except ImportError:  # pragma: no cover
++    from importlib_metadata import version  # type: ignore
+ 
+-    def version(pkg: str) -> str:  # type: ignore
+-        return pkg_resources.get_distribution(pkg).version
+ 
+-
+ def pandas_version() -> list:
+-    return list(map(int, version("pandas").split(".")))
++    return list(map(int, version("pandas").split(".")[:3]))
+ 
+ 
+ def pandas_major_version() -> int:
+@@ -17,3 +14,7 @@
+ 
+ def is_pandas_1() -> bool:
+     return pandas_major_version() == 1
++
++
++def is_pandas_3_or_newer() -> bool:
++    return pandas_major_version() >= 3
+
+--- a/src/data_profiling/profile_report.py	2026-07-16 11:10:38
++++ b/src/data_profiling/profile_report.py	2026-07-16 11:08:30
+@@ -1,15 +1,12 @@
+ import copy
+ import json
+ import warnings
++from importlib.metadata import version as pkg_version
+ from pathlib import Path
+ from typing import Any, Optional, Union
+ 
+ from data_profiling.utils.backend import is_pyspark_installed
+ 
+-with warnings.catch_warnings():
+-    warnings.simplefilter("ignore")
+-    import pkg_resources
+-
+ if not is_pyspark_installed():
+     from typing import TypeVar
+ 
+@@ -357,9 +354,7 @@
+             output_file: The name or the path of the file to generate including the extension (.html, .json).
+             silent: if False, opens the file in the default browser or download it in a Google Colab environment
+         """
+-        with warnings.catch_warnings():
+-            warnings.simplefilter("ignore")
+-            pillow_version = pkg_resources.get_distribution("Pillow").version
++        pillow_version = pkg_version("Pillow")
+         version_tuple = tuple(map(int, pillow_version.split(".")))
+         if version_tuple < (9, 5, 0):
+             warnings.warn(
+
+--- a/src/data_profiling/visualisation/plot.py	2026-07-16 11:10:38
++++ b/src/data_profiling/visualisation/plot.py	2026-07-16 11:06:47
+@@ -876,7 +876,9 @@
+         df = dataframe[cols].copy()
+         sortbykey = sortby[0]
+ 
+-    if df[sortbykey].dtype == "O":
++    from pandas.api import types as pdt
++
++    if pdt.is_object_dtype(df[sortbykey]) or pdt.is_string_dtype(df[sortbykey]):
+         try:
+             df[sortbykey] = pd.to_datetime(df[sortbykey])
+         except Exception as ex:
+@@ -889,7 +891,7 @@
+         df[sortbykey], bins=nbins, include_lowest=True, labels=range(nbins)
+     )
+ 
+-    df = df.groupby([entity_column, "__bins"])[sortbykey].count()
++    df = df.groupby([entity_column, "__bins"], observed=False)[sortbykey].count()
+     df = (
+         df.reset_index()
+         .pivot_table(values=sortbykey, index="__bins", columns=entity_column)
+
+--- /dev/null
++++ b/src/data_profiling/utils/pandas_compat.py
+@@ -0,0 +1,54 @@
++"""Pandas 2.x / 3.x compatibility helpers."""
++
++from __future__ import annotations
++
++from typing import Any
++
++import pandas as pd
++from pandas.api import types as pdt
++
++from data_profiling.utils.versions import pandas_major_version
++
++
++def is_pandas_3_or_newer() -> bool:
++    return pandas_major_version() >= 3
++
++
++def is_string_like_dtype(series: pd.Series) -> bool:
++    """True for object, StringDtype, or pandas 3 ``str`` dtype (not categorical)."""
++    if isinstance(series.dtype, pd.CategoricalDtype):
++        return False
++    return bool(pdt.is_string_dtype(series) or pdt.is_object_dtype(series))
++
++
++def is_nullable_integer_dtype(dtype: Any) -> bool:
++    """True for pandas nullable integer extension dtypes (Int8/Int64/…)."""
++    if not pdt.is_integer_dtype(dtype):
++        return False
++    # NumPy integer dtypes are not extension dtypes
++    return pdt.is_extension_array_dtype(dtype)
++
++
++def series_as_strings(series: pd.Series) -> pd.Series:
++    """Stringify values while preserving missing values across pandas 2/3.
++
++    pandas < 3 ``astype(str)`` often materializes NA as ``\"nan\"`` / ``\"<NA>\"``.
++    pandas 3 preserves NA. Prefer the NA-preserving ``string`` dtype.
++    """
++    try:
++        return series.astype("string")
++    except (TypeError, ValueError):
++        # Fallback for exotic object payloads
++        mask = series.isna()
++        out = series.astype(str)
++        if mask.any():
++            out = out.mask(mask)
++        return out.astype("string")
++
++
++def stringify_non_null(series: pd.Series) -> pd.Series:
++    """Convert non-null values to Python ``str`` (nulls already dropped)."""
++    if series.empty:
++        return series.astype(str)
++    # After dropna, astype(str) is safe on both pandas 2 and 3
++    return series.astype(str)
