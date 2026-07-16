@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>fg-data-profiling-wasm · Pyodide sketch</title>
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.29.0/full/pyodide.js"></script>
+  <style>
+    :root { color-scheme: light; font-family: ui-sans-serif, system-ui, sans-serif; }
+    body { margin: 1.5rem; max-width: 960px; }
+    #status { white-space: pre-wrap; background: #f6f6f6; padding: 0.75rem 1rem; border-radius: 8px; }
+    iframe { width: 100%; height: 70vh; border: 1px solid #ddd; border-radius: 8px; margin-top: 1rem; }
+    button { padding: 0.5rem 1rem; font-size: 1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>fg-data-profiling · Pyodide sketch</h1>
+  <p>Loads a tiny DataFrame and renders <code>ProfileReport.to_html()</code> in-browser.</p>
+  <button id="run">Run profile</button>
+  <pre id="status">Ready.</pre>
+  <iframe id="report" title="Profile report"></iframe>
+
+  <script type="text/javascript">
+    const status = (msg) => { document.getElementById("status").textContent = msg; };
+
+    async function main() {
+      status("Booting Pyodide…");
+      const pyodide = await loadPyodide();
+      status("Loading numpy/pandas/scipy stack…");
+      await pyodide.loadPackage([
+        "numpy", "pandas", "scipy", "matplotlib", "statsmodels",
+        "pillow", "pywavelets", "jinja2", "pyyaml", "pydantic",
+        "tqdm", "requests", "wordcloud", "networkx", "micropip",
+      ]);
+
+      // Pure wheels from PyPI
+      await pyodide.runPythonAsync(`
+import micropip
+await micropip.install([
+    "seaborn",
+    "multimethod==1.12",
+    "dacite",
+    "filetype",
+    "typeguard",
+    "imagehash==4.3.2",
+    "visions==0.7.6",
+    "attrs",
+])
+`);
+
+      // Point this at a built wheel, or copy package sources into the VFS first.
+      // await micropip.install("https://…/fg_data_profiling_wasm-….whl")
+
+      status("Package not bundled in this static demo.\n" +
+             "1) Run scripts/materialize.sh && python -m build\n" +
+             "2) Host the wheel and uncomment micropip.install(wheel)\n" +
+             "3) Re-run.");
+    }
+
+    document.getElementById("run").onclick = () => {
+      main().catch((e) => status(String(e)));
+    };
+  </script>
+</body>
+</html>

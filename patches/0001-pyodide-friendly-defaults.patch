@@ -1,0 +1,70 @@
+From: awesome-wasm-packages <noreply@local>
+Subject: [PATCH] Make fg-data-profiling Pyodide-friendly
+
+- Default minify_html to False (skip Rust minify-html)
+- Soft-fail minify when the extension is missing
+- Keep phi_k / numba as soft deps (already soft-imported)
+
+---
+ src/data_profiling/config.py            | 2 +-
+ src/data_profiling/config_default.yaml  | 2 +-
+ src/data_profiling/config_minimal.yaml  | 2 +-
+ src/data_profiling/profile_report.py    | 7 +++++--
+ 4 files changed, 8 insertions(+), 5 deletions(-)
+
+diff --git a/src/data_profiling/config.py b/src/data_profiling/config.py
+--- a/src/data_profiling/config.py
++++ b/src/data_profiling/config.py
+@@ -215,7 +215,7 @@ class Html(BaseModel):
+     navbar_show: bool = True
+ 
+     # Minify the html
+-    minify_html: bool = True
++    minify_html: bool = False
+ 
+     # Offline support
+     use_local_assets: bool = True
+diff --git a/src/data_profiling/config_default.yaml b/src/data_profiling/config_default.yaml
+--- a/src/data_profiling/config_default.yaml
++++ b/src/data_profiling/config_default.yaml
+@@ -197,7 +197,7 @@ notebook:
+ 
+ html:
+   # Minify the html
+-  minify_html: true
++  minify_html: false
+ 
+   # Offline support
+   use_local_assets: true
+diff --git a/src/data_profiling/config_minimal.yaml b/src/data_profiling/config_minimal.yaml
+--- a/src/data_profiling/config_minimal.yaml
++++ b/src/data_profiling/config_minimal.yaml
+@@ -196,7 +196,7 @@ notebook:
+ 
+ html:
+   # Minify the html
+-  minify_html: true
++  minify_html: false
+ 
+   # Offline support
+   use_local_assets: true
+diff --git a/src/data_profiling/profile_report.py b/src/data_profiling/profile_report.py
+--- a/src/data_profiling/profile_report.py
++++ b/src/data_profiling/profile_report.py
+@@ -427,9 +427,12 @@ class ProfileReport(SerializeReport, ExpectationsReport):
+                 version=self.description_set.package["data_profiling_version"],
+             )
+ 
+-            if self.config.html.minify_html:
+-                import minify_html
+-
+-                html = minify_html.minify(html, keep_comments=False)
++            if self.config.html.minify_html:
++                try:
++                    import minify_html
++
++                    html = minify_html.minify(html, keep_comments=False)
++                except ImportError:
++                    pass
+             pbar.update()
+         return html
