@@ -131,6 +131,22 @@ Notes for PyConsole (Pyodide 314 / Python 3.14):
 - Auto-install-on-import will **not** find this package from `import data_profiling` — install by PyPI name first.
 - Prefer `minimal=True` and turn off `phi_k` / HTML minify for speed and missing native deps.
 
+### Display APIs
+
+| Method | Use |
+|---|---|
+| `report.to_html()` | Full HTML document string |
+| `report.to_iframe_html()` | `<iframe srcdoc=…>` string (no IPython) |
+| `report.to_notebook_iframe()` | Jupyter display via IPython |
+| `report.display()` | Auto: PyConsole `js.render` → Jupyter → iframe HTML |
+| `report` as cell result | `_repr_html_()` → iframe HTML (Jupyter); PyConsole hooks `ProfileReport` in `to_display_format` |
+
+```python
+report = ProfileReport(df, minimal=True, progress_bar=False)
+report.display()   # PyConsole: renders HTML pane
+# or just leave `report` as the last expression
+```
+
 Helpers live in [`pyodide/install.py`](pyodide/install.py); dependency notes in [`pyodide/DEPS.md`](pyodide/DEPS.md).
 
 ## Difficulty (recap)

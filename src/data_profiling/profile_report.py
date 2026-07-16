@@ -504,26 +504,67 @@ class ProfileReport(SerializeReport, ExpectationsReport):
 
         return self.json
 
-    def to_notebook_iframe(self) -> None:
-        """Used to output the HTML representation to a Jupyter notebook.
-        When config.notebook.iframe.attribute is "src", this function creates a temporary HTML file
-        in `./tmp/profile_[hash].html` and returns an Iframe pointing to that contents.
-        When config.notebook.iframe.attribute is "srcdoc", the same HTML is injected in the "srcdoc" attribute of
-        the Iframe.
+    def to_iframe_html(self) -> str:
+        """Return an HTML iframe string embedding the report.
 
-        Notes:
-            This constructions solves problems with conflicting stylesheets and navigation links.
+        Pure string API (no IPython). Reusable in Jupyter, PyConsole/Pyodide,
+        or any host that can inject HTML.
         """
-        from IPython.display import display
+        from data_profiling.report.presentation.notebook import get_iframe_html
 
-        from data_profiling.report.presentation.flavours.widget.notebook import (
-            get_notebook_iframe,
-        )
+        return get_iframe_html(self.config, self)
+
+    def to_notebook_iframe(self) -> None:
+        """Display the report in a Jupyter notebook iframe.
+
+        When config.notebook.iframe.attribute is "src", creates a temporary HTML
+        file and points an IFrame at it. When "srcdoc", inlines the HTML.
+
+        Outside IPython (e.g. Pyodide/PyConsole), falls back to :meth:`display`.
+        """
+        try:
+            from IPython.display import display as ipython_display
+        except ModuleNotFoundError:
+            self.display()
+            return
+
+        from data_profiling.report.presentation.notebook import get_notebook_iframe
 
         # Ignore warning: https://github.com/ipython/ipython/pull/11350/files
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            display(get_notebook_iframe(self.config, self))
+            ipython_display(get_notebook_iframe(self.config, self))
+
+    def display(self) -> str:
+        """Display the report in the current frontend.
+
+        - Pyodide (PyConsole): ``js.render(html, "html")`` with the full report
+        - Jupyter / IPython: notebook iframe via IPython.display
+        - Otherwise: returns :meth:`to_iframe_html`
+        """
+        # Pyodide / PyConsole path (check before IPython — both may be absent)
+        try:
+            from js import render as js_render  # type: ignore
+
+            js_render(self.to_html(), "html")
+            return ""
+        except ImportError:
+            pass
+
+        # Jupyter path (inline, avoid recursion with to_notebook_iframe)
+        try:
+            from IPython.display import display as ipython_display
+
+            from data_profiling.report.presentation.notebook import get_notebook_iframe
+
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                ipython_display(get_notebook_iframe(self.config, self))
+            return ""
+        except ImportError:
+            pass
+
+        return self.to_iframe_html()
 
     def to_widgets(self) -> None:
         """The ipython notebook widgets user interface."""
@@ -541,9 +582,9 @@ class ProfileReport(SerializeReport, ExpectationsReport):
 
         display(self.widgets)
 
-    def _repr_html_(self) -> None:
-        """The ipython notebook widgets user interface gets called by the jupyter notebook."""
-        self.to_notebook_iframe()
+    def _repr_html_(self) -> str:
+        """Jupyter rich display: return embeddable iframe HTML."""
+        return self.to_iframe_html()
 
     def __repr__(self) -> str:
         """Override so that Jupyter Notebook does not print the object."""
