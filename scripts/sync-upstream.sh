@@ -195,7 +195,7 @@ do_regen() {
   clone_upstream "$commit" "$WORK_DIR"
   python3 "$ROOT/scripts/_regen_patches.py" "$WORK_DIR"
   write_lock "$REF" "$commit"
-  echo "==> Patches regenerated (0001 pyodide + 0002 pandas3)"
+  echo "==> Patches regenerated (0001 pyodide + 0002 pandas3 + 0003 display)"
 }
 
 do_sync() {
