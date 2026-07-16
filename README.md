@@ -21,7 +21,7 @@ Optional native extras remain under `[project.optional-dependencies] native` for
 
 ```
 src/                  # vendored upstream + patches
-patches/              # 0001 pyodide defaults + 0002 pandas3 compat (reapplied on sync)
+patches/              # 0001 pyodide + 0002 pandas3 + 0003 display (reapplied on sync)
 scripts/sync-upstream.sh
 upstream.lock.json    # pinned upstream ref + commit
 pyodide/              # install helper + dependency matrix
@@ -130,6 +130,19 @@ Notes for PyConsole (Pyodide 314 / Python 3.14):
 - Use `>=0.1.2` (older releases reject Python 3.14 / pin numpy/scipy/matplotlib too tightly).
 - Auto-install-on-import will **not** find this package from `import data_profiling` — install by PyPI name first.
 - Prefer `minimal=True` and turn off `phi_k` / HTML minify for speed and missing native deps.
+
+### Display
+
+PyConsole already detects `ProfileReport` and calls `to_html()` (no package API required). This fork also adds:
+
+- `report.display()` — `js.render` in PyConsole, else Jupyter `to_notebook_iframe()`
+- `_repr_html_()` — returns an iframe HTML string (works without IPython)
+
+```python
+report = ProfileReport(df, minimal=True, progress_bar=False)
+report  # last expression: PyConsole / Jupyter rich display
+# or: report.display()
+```
 
 Helpers live in [`pyodide/install.py`](pyodide/install.py); dependency notes in [`pyodide/DEPS.md`](pyodide/DEPS.md).
 

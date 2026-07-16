@@ -525,6 +525,22 @@ class ProfileReport(SerializeReport, ExpectationsReport):
             warnings.simplefilter("ignore")
             display(get_notebook_iframe(self.config, self))
 
+    def display(self) -> None:
+        """Render the report in the current frontend.
+
+        Prefers PyConsole's ``js.render``; otherwise falls back to
+        :meth:`to_notebook_iframe` (Jupyter / IPython).
+        """
+        try:
+            from js import render as js_render  # type: ignore
+
+            js_render(self.to_html(), "html")
+            return
+        except ImportError:
+            pass
+
+        self.to_notebook_iframe()
+
     def to_widgets(self) -> None:
         """The ipython notebook widgets user interface."""
         try:
@@ -541,9 +557,17 @@ class ProfileReport(SerializeReport, ExpectationsReport):
 
         display(self.widgets)
 
-    def _repr_html_(self) -> None:
-        """The ipython notebook widgets user interface gets called by the jupyter notebook."""
-        self.to_notebook_iframe()
+    def _repr_html_(self) -> str:
+        """Jupyter rich display: iframe HTML string (no IPython required)."""
+        import html
+
+        width = self.config.notebook.iframe.width
+        height = self.config.notebook.iframe.height
+        src = html.escape(self.to_html())
+        return (
+            f'<iframe width="{width}" height="{height}" srcdoc="{src}" '
+            f'frameborder="0" allowfullscreen></iframe>'
+        )
 
     def __repr__(self) -> str:
         """Override so that Jupyter Notebook does not print the object."""
