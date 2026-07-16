@@ -1,7 +1,7 @@
 from typing import List, Optional, TypeVar
 
 from multimethod import multimethod
-from pydantic.v1 import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from data_profiling.config import Settings
 
@@ -9,6 +9,8 @@ T = TypeVar("T")  # type: ignore
 
 
 class Sample(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
     id: str
     data: T  # type: ignore
     name: str

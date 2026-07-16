@@ -1,5 +1,6 @@
 """Compute statistical description of datasets."""
 import multiprocessing
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Tuple
 
@@ -14,6 +15,17 @@ from data_profiling.utils.compat import optional_option_context
 from data_profiling.utils.dataframe import sort_column_names
 
 BaseSummarizer: Any = "BaseSummarizer"  # type: ignore
+
+
+def _threading_available() -> bool:
+    """Pyodide/Emscripten cannot start OS threads."""
+    if sys.platform == "emscripten":
+        return False
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            return executor.submit(lambda: True).result() is True
+    except RuntimeError:
+        return False
 
 
 def _is_cast_type_defined(typeset: VisionsTypeset, series: str) -> bool:
@@ -88,20 +100,29 @@ def pandas_get_series_descriptions(
         pbar.update()
         return name, description
 
-    pool_size = (
-        config.pool_size if config.pool_size > 0 else multiprocessing.cpu_count()
-    )
+    use_threads = _threading_available()
+    if config.pool_size > 0:
+        pool_size = config.pool_size
+    elif use_threads:
+        pool_size = multiprocessing.cpu_count()
+    else:
+        pool_size = 1
 
     series_description = {}
 
-    with ThreadPoolExecutor(max_workers=pool_size) as executor:
-        future_to_col = {
-            executor.submit(describe_column, name, series): name  # type:ignore
-            for name, series in df.items()
-        }
+    if pool_size == 1 or not use_threads:
+        for name, series in df.items():
+            col_name, description = describe_column(name, series)  # type: ignore
+            series_description[col_name] = description
+    else:
+        with ThreadPoolExecutor(max_workers=pool_size) as executor:
+            future_to_col = {
+                executor.submit(describe_column, name, series): name  # type:ignore
+                for name, series in df.items()
+            }
 
-        for future in tqdm(future_to_col.keys(), total=len(future_to_col)):
-            name, description = future.result()
-            series_description[name] = description
+            for future in tqdm(future_to_col.keys(), total=len(future_to_col)):
+                name, description = future.result()
+                series_description[name] = description
 
     return sort_column_names(series_description, config.sort)

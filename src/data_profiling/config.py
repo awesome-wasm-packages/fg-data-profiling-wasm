@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 import yaml
-from pydantic.v1 import BaseModel, BaseSettings, Field, PrivateAttr
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 
 
 def _merge_dictionaries(dict1: dict, dict2: dict) -> dict:
@@ -87,6 +87,14 @@ class BoolVars(BaseModel):
         "true": True,
         "false": False,
     }
+
+    @field_validator("mappings", mode="before")
+    @classmethod
+    def _stringify_mapping_keys(cls, value: Any) -> Any:
+        # YAML 1.1 may parse yes/no/true/false as booleans
+        if isinstance(value, dict):
+            return {str(k).lower() if isinstance(k, bool) else str(k): v for k, v in value.items()}
+        return value
 
 
 class FileVars(BaseModel):
@@ -204,7 +212,7 @@ class Style(BaseModel):
     theme: Optional[Theme] = None
 
     # Labels used for comparing reports (private attribute)
-    _labels: List[str] = PrivateAttr(["_"])
+    _labels: List[str] = PrivateAttr(default_factory=lambda: ["_"])
 
 
 class Html(BaseModel):
@@ -290,10 +298,10 @@ class Report(BaseModel):
     precision: int = 8
 
 
-class Settings(BaseSettings):
-    # Default prefix to avoid collisions with environment variables
-    class Config:
-        env_prefix = "profile_"
+class Settings(BaseModel):
+    """Report configuration (pydantic v2; env prefix profile_ dropped for Pyodide/3.14)."""
+
+    model_config = ConfigDict(extra="ignore", validate_assignment=True)
 
     # Title of the document
     title: str = "YData Profiling Report"
@@ -356,8 +364,17 @@ class Settings(BaseSettings):
     notebook: Notebook = Notebook()
 
     def update(self, updates: dict) -> "Settings":
-        update = _merge_dictionaries(self.dict(), updates)
-        return self.parse_obj(self.copy(update=update))
+        merged = _merge_dictionaries(self.model_dump(), updates)
+        return type(self).model_validate(merged)
+
+    def dict(self, *args, **kwargs):  # noqa: A003 — compat for callers
+        return self.model_dump(*args, **kwargs)
+
+    def json(self, *args, **kwargs):  # noqa: A003 — compat for callers
+        return self.model_dump_json(*args, **kwargs)
+
+    def copy(self, *args, **kwargs):
+        return self.model_copy(*args, **kwargs)
 
     @staticmethod
     def from_file(config_file: Union[Path, str]) -> "Settings":
@@ -371,7 +388,21 @@ class Settings(BaseSettings):
         with open(config_file) as f:
             data = yaml.safe_load(f)
 
-        return Settings.parse_obj(data)
+        return Settings.model_validate(data)
+
+
+def _spark_univariate() -> Univariate:
+    u = Univariate()
+    u.num.low_categorical_threshold = 0
+    return u
+
+
+def _spark_interactions() -> Interactions:
+    return Interactions(continuous=False)
+
+
+def _spark_samples() -> Samples:
+    return Samples(head=10, tail=0, random=0)
 
 
 class SparkSettings(Settings):
@@ -380,31 +411,25 @@ class SparkSettings(Settings):
     All the supported analysis are set to true
     """
 
-    vars: Univariate = Univariate()
-
-    vars.num.low_categorical_threshold = 0
-
+    vars: Univariate = Field(default_factory=_spark_univariate)
     infer_dtypes: bool = False
-
-    correlations: Dict[str, Correlation] = {
-        "spearman": Correlation(key="spearman", calculate=True),
-        "pearson": Correlation(key="pearson", calculate=True),
-    }
-
+    correlations: Dict[str, Correlation] = Field(
+        default_factory=lambda: {
+            "spearman": Correlation(key="spearman", calculate=True),
+            "pearson": Correlation(key="pearson", calculate=True),
+        }
+    )
     correlation_table: bool = True
-
-    interactions: Interactions = Interactions()
-    interactions.continuous = False
-
-    missing_diagrams: Dict[str, bool] = {
-        "bar": False,
-        "matrix": False,
-        "dendrogram": False,
-        "heatmap": False,
-    }
-    samples: Samples = Samples()
-    samples.tail = 0
-    samples.random = 0
+    interactions: Interactions = Field(default_factory=_spark_interactions)
+    missing_diagrams: Dict[str, bool] = Field(
+        default_factory=lambda: {
+            "bar": False,
+            "matrix": False,
+            "dendrogram": False,
+            "heatmap": False,
+        }
+    )
+    samples: Samples = Field(default_factory=_spark_samples)
 
 
 class Config:

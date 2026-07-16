@@ -1,21 +1,48 @@
-From: awesome-wasm-packages <noreply@local>
-Subject: [PATCH] Make fg-data-profiling Pyodide-friendly
+        From: awesome-wasm-packages <noreply@local>
+        Subject: [PATCH] Make fg-data-profiling Pyodide-friendly
 
-- Default minify_html to False (skip Rust minify-html)
+        - Default minify_html to False (skip Rust minify-html)
 - Soft-fail minify when the extension is missing
 - Keep phi_k / numba as soft deps (already soft-imported)
 
----
- src/data_profiling/config.py            | 2 +-
- src/data_profiling/config_default.yaml  | 2 +-
- src/data_profiling/config_minimal.yaml  | 2 +-
- src/data_profiling/profile_report.py    | 7 +++++--
- 4 files changed, 8 insertions(+), 5 deletions(-)
-
-diff --git a/src/data_profiling/config.py b/src/data_profiling/config.py
---- a/src/data_profiling/config.py
-+++ b/src/data_profiling/config.py
-@@ -215,7 +215,7 @@ class Html(BaseModel):
+        ---
+--- a/src/data_profiling/config.py	2026-07-16 11:30:20
++++ b/src/data_profiling/config.py	2026-07-16 11:28:50
+@@ -4,7 +4,7 @@
+ from typing import Any, Dict, List, Optional, Tuple, Union
+ 
+ import yaml
+-from pydantic.v1 import BaseModel, BaseSettings, Field, PrivateAttr
++from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
+ 
+ 
+ def _merge_dictionaries(dict1: dict, dict2: dict) -> dict:
+@@ -88,7 +88,15 @@
+         "false": False,
+     }
+ 
++    @field_validator("mappings", mode="before")
++    @classmethod
++    def _stringify_mapping_keys(cls, value: Any) -> Any:
++        # YAML 1.1 may parse yes/no/true/false as booleans
++        if isinstance(value, dict):
++            return {str(k).lower() if isinstance(k, bool) else str(k): v for k, v in value.items()}
++        return value
+ 
++
+ class FileVars(BaseModel):
+     active: bool = False
+ 
+@@ -204,7 +212,7 @@
+     theme: Optional[Theme] = None
+ 
+     # Labels used for comparing reports (private attribute)
+-    _labels: List[str] = PrivateAttr(["_"])
++    _labels: List[str] = PrivateAttr(default_factory=lambda: ["_"])
+ 
+ 
+ class Html(BaseModel):
+@@ -215,7 +223,7 @@
      navbar_show: bool = True
  
      # Minify the html
@@ -24,10 +51,133 @@ diff --git a/src/data_profiling/config.py b/src/data_profiling/config.py
  
      # Offline support
      use_local_assets: bool = True
-diff --git a/src/data_profiling/config_default.yaml b/src/data_profiling/config_default.yaml
---- a/src/data_profiling/config_default.yaml
-+++ b/src/data_profiling/config_default.yaml
-@@ -197,7 +197,7 @@ notebook:
+@@ -290,11 +298,11 @@
+     precision: int = 8
+ 
+ 
+-class Settings(BaseSettings):
+-    # Default prefix to avoid collisions with environment variables
+-    class Config:
+-        env_prefix = "profile_"
++class Settings(BaseModel):
++    """Report configuration (pydantic v2; env prefix profile_ dropped for Pyodide/3.14)."""
+ 
++    model_config = ConfigDict(extra="ignore", validate_assignment=True)
++
+     # Title of the document
+     title: str = "YData Profiling Report"
+ 
+@@ -356,9 +364,18 @@
+     notebook: Notebook = Notebook()
+ 
+     def update(self, updates: dict) -> "Settings":
+-        update = _merge_dictionaries(self.dict(), updates)
+-        return self.parse_obj(self.copy(update=update))
++        merged = _merge_dictionaries(self.model_dump(), updates)
++        return type(self).model_validate(merged)
+ 
++    def dict(self, *args, **kwargs):  # noqa: A003 — compat for callers
++        return self.model_dump(*args, **kwargs)
++
++    def json(self, *args, **kwargs):  # noqa: A003 — compat for callers
++        return self.model_dump_json(*args, **kwargs)
++
++    def copy(self, *args, **kwargs):
++        return self.model_copy(*args, **kwargs)
++
+     @staticmethod
+     def from_file(config_file: Union[Path, str]) -> "Settings":
+         """Create a Settings object from a yaml file.
+@@ -371,42 +388,50 @@
+         with open(config_file) as f:
+             data = yaml.safe_load(f)
+ 
+-        return Settings.parse_obj(data)
++        return Settings.model_validate(data)
+ 
+ 
++def _spark_univariate() -> Univariate:
++    u = Univariate()
++    u.num.low_categorical_threshold = 0
++    return u
++
++
++def _spark_interactions() -> Interactions:
++    return Interactions(continuous=False)
++
++
++def _spark_samples() -> Samples:
++    return Samples(head=10, tail=0, random=0)
++
++
+ class SparkSettings(Settings):
+     """
+     Setting class with the standard report configuration for Spark DataFrames
+     All the supported analysis are set to true
+     """
+ 
+-    vars: Univariate = Univariate()
+-
+-    vars.num.low_categorical_threshold = 0
+-
++    vars: Univariate = Field(default_factory=_spark_univariate)
+     infer_dtypes: bool = False
+-
+-    correlations: Dict[str, Correlation] = {
+-        "spearman": Correlation(key="spearman", calculate=True),
+-        "pearson": Correlation(key="pearson", calculate=True),
+-    }
+-
++    correlations: Dict[str, Correlation] = Field(
++        default_factory=lambda: {
++            "spearman": Correlation(key="spearman", calculate=True),
++            "pearson": Correlation(key="pearson", calculate=True),
++        }
++    )
+     correlation_table: bool = True
++    interactions: Interactions = Field(default_factory=_spark_interactions)
++    missing_diagrams: Dict[str, bool] = Field(
++        default_factory=lambda: {
++            "bar": False,
++            "matrix": False,
++            "dendrogram": False,
++            "heatmap": False,
++        }
++    )
++    samples: Samples = Field(default_factory=_spark_samples)
+ 
+-    interactions: Interactions = Interactions()
+-    interactions.continuous = False
+ 
+-    missing_diagrams: Dict[str, bool] = {
+-        "bar": False,
+-        "matrix": False,
+-        "dendrogram": False,
+-        "heatmap": False,
+-    }
+-    samples: Samples = Samples()
+-    samples.tail = 0
+-    samples.random = 0
+-
+-
+ class Config:
+     arg_groups: Dict[str, Any] = {
+         "sensitive": {
+
+--- a/src/data_profiling/config_default.yaml	2026-07-16 11:30:20
++++ b/src/data_profiling/config_default.yaml	2026-07-16 11:28:46
+@@ -56,8 +56,8 @@
+     mappings:
+       t: true
+       f: false
+-      yes: true
+-      no: false
++      "yes": true
++      "no": false
+       y: true
+       n: false
+       "true": true
+@@ -197,7 +197,7 @@
  
  html:
    # Minify the html
@@ -36,10 +186,21 @@ diff --git a/src/data_profiling/config_default.yaml b/src/data_profiling/config_
  
    # Offline support
    use_local_assets: true
-diff --git a/src/data_profiling/config_minimal.yaml b/src/data_profiling/config_minimal.yaml
---- a/src/data_profiling/config_minimal.yaml
-+++ b/src/data_profiling/config_minimal.yaml
-@@ -196,7 +196,7 @@ notebook:
+
+--- a/src/data_profiling/config_minimal.yaml	2026-07-16 11:30:20
++++ b/src/data_profiling/config_minimal.yaml	2026-07-16 11:28:47
+@@ -56,8 +56,8 @@
+     mappings:
+       t: true
+       f: false
+-      yes: true
+-      no: false
++      "yes": true
++      "no": false
+       y: true
+       n: false
+       "true": true
+@@ -196,7 +196,7 @@
  
  html:
    # Minify the html
@@ -48,6 +209,7 @@ diff --git a/src/data_profiling/config_minimal.yaml b/src/data_profiling/config_
  
    # Offline support
    use_local_assets: true
+
 diff --git a/src/data_profiling/profile_report.py b/src/data_profiling/profile_report.py
 --- a/src/data_profiling/profile_report.py
 +++ b/src/data_profiling/profile_report.py

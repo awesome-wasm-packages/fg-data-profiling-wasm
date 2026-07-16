@@ -56,8 +56,8 @@ vars:
     mappings:
       t: true
       f: false
-      yes: true
-      no: false
+      "yes": true
+      "no": false
       y: true
       n: false
       "true": true

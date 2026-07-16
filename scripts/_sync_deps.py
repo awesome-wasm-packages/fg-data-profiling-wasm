@@ -21,9 +21,15 @@ BLOCKED = {
 }
 
 # Fork-specific requirement overrides applied after each upstream sync.
+# Keep these compatible with current Pyodide CDN builds (e.g. 314.x).
 OVERRIDES = {
-    # This fork supports pandas 3; upstream still pins <3.0
-    "pandas": "pandas>1.5, <4.0, !=1.4.0",
+    # Upstream still pins pandas<3.0; this fork supports 3.x
+    "pandas": "pandas>1.5,<4.0,!=1.4.0",
+    "numpy": "numpy>=1.22,<2.5",
+    "scipy": "scipy>=1.8,<1.19",
+    "matplotlib": "matplotlib>=3.5,<3.11",
+    # micropip cannot resolve visions[type_image_path]; imagehash/Pillow are direct deps
+    "visions": "visions>=0.7.5,<0.8.2",
 }
 
 START = "# >>> upstream-deps:start"

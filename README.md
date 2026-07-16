@@ -103,22 +103,13 @@ Then create a GitHub Release for that tag (or use the UI). The `Publish to PyPI`
 
 You can also run the workflow manually: **Actions → Publish to PyPI → Run workflow**.
 
-## Use in Pyodide
+## Use in Pyodide / PyConsole
+
+Package name on PyPI is **`fg-data-profiling-wasm`**; import name is **`data_profiling`**.
 
 ```python
-import pyodide_js
-await pyodide_js.loadPackage([
-    "numpy", "pandas", "scipy", "matplotlib", "statsmodels",
-    "pillow", "pywavelets", "jinja2", "pyyaml", "pydantic",
-    "tqdm", "requests", "wordcloud", "networkx", "micropip",
-])
-
 import micropip
-await micropip.install([
-    "seaborn", "multimethod==1.12", "dacite", "filetype",
-    "typeguard", "imagehash==4.3.2", "visions==0.7.6", "attrs",
-    "fg-data-profiling-wasm",
-])
+await micropip.install("fg-data-profiling-wasm")
 
 import pandas as pd
 from data_profiling import ProfileReport
@@ -133,6 +124,12 @@ report = ProfileReport(
 )
 html = report.to_html()
 ```
+
+Notes for PyConsole (Pyodide 314 / Python 3.14):
+
+- Use `>=0.1.2` (older releases reject Python 3.14 / pin numpy/scipy/matplotlib too tightly).
+- Auto-install-on-import will **not** find this package from `import data_profiling` — install by PyPI name first.
+- Prefer `minimal=True` and turn off `phi_k` / HTML minify for speed and missing native deps.
 
 Helpers live in [`pyodide/install.py`](pyodide/install.py); dependency notes in [`pyodide/DEPS.md`](pyodide/DEPS.md).
 

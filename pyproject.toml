@@ -7,8 +7,9 @@ requires = [
 
 [project]
 name = "fg-data-profiling-wasm"
-version = "0.1.1"
-requires-python = ">=3.10,<3.14"
+version = "0.1.2"
+# Include 3.14 for Pyodide 314.x (Python 3.14)
+requires-python = ">=3.10,<3.15"
 authors = [
     { name = "awesome-wasm-packages" },
 ]
@@ -30,32 +31,35 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering",
 ]
 
 # Core deps synced from upstream via ./scripts/sync-upstream.sh
 # (drops numba / minify-html / phik — see native extra).
+# Upper bounds relaxed for Pyodide 314 bundled scipy/numpy/matplotlib.
 # >>> upstream-deps:start
 dependencies = [
-    "scipy>=1.8, <1.17",
-    # pandas 3 supported in this fork (upstream still pins <3.0)
-    "pandas>1.5, <4.0, !=1.4.0",
-    "matplotlib>=3.5, <=3.10",
-    "pydantic>=2, <3",
-    "PyYAML>=6.0.3, <6.1",
-    "jinja2>=3.1.6, <3.2",
-    "visions[type_image_path]>=0.7.5, <0.8.2",
-    "numpy>=1.22,<2.4",
+    "scipy>=1.8,<1.19",
+    "pandas>1.5,<4.0,!=1.4.0",
+    "matplotlib>=3.5,<3.11",
+    "pydantic>=2,<3",
+    "PyYAML>=6.0.3,<6.1",
+    "jinja2>=3.1.6,<3.2",
+    # No [type_image_path] extra: micropip cannot resolve it; imagehash/Pillow listed below.
+    "visions>=0.7.5,<0.8.2",
+    "numpy>=1.22,<2.5",
     "filetype>=1.0.0",
-    "requests>=2.32.0, <3",
-    "tqdm>=4.66.3, <5",
-    "seaborn>=0.10.1, <0.14",
-    "multimethod>=1.4, <2",
-    "statsmodels>=0.13.2, <1",
-    "typeguard>=4, <5",
+    "requests>=2.32.0,<3",
+    "tqdm>=4.66.3,<5",
+    "seaborn>=0.10.1,<0.14",
+    "multimethod>=1.4,<2",
+    "statsmodels>=0.13.2,<1",
+    "typeguard>=4,<5",
     "imagehash==4.3.2",
+    "Pillow>=9.0.0",
     "wordcloud>=1.9.4",
-    "dacite>=1.9, <2",
+    "dacite>=1.9,<2",
 ]
 # <<< upstream-deps:end
 
