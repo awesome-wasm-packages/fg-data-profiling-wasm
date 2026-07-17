@@ -151,7 +151,9 @@ apply_patches() {
   [[ ${#patches[@]} -gt 0 ]] || die "no patches in $PATCH_DIR"
   for patch in "${patches[@]}"; do
     echo "    apply $(basename "$patch")"
-    if ! git -C "$target" apply --whitespace=fix "$patch"; then
+    # NOTE: no --whitespace=fix — some upstream files have CRLF line endings
+    # and the patches are byte-accurate; "fixing" would strip the CRs.
+    if ! git -C "$target" apply "$patch"; then
       echo "error: patch failed: $patch" >&2
       echo "hint: fix conflicts in src/, then run: ./scripts/sync-upstream.sh --regen-patches" >&2
       return 1
@@ -195,7 +197,7 @@ do_regen() {
   clone_upstream "$commit" "$WORK_DIR"
   python3 "$ROOT/scripts/_regen_patches.py" "$WORK_DIR"
   write_lock "$REF" "$commit"
-  echo "==> Patches regenerated (0001 pyodide + 0002 pandas3 + 0003 display)"
+  echo "==> Patches regenerated (0001 pyodide + 0002 pandas3 + 0003 display + 0004 font-scale)"
 }
 
 do_sync() {

@@ -8,8 +8,8 @@
 - Drop pkg_resources; widen string/object dtype checks
 
         ---
---- a/src/data_profiling/model/typeset_relations.py	2026-07-16 11:30:20
-+++ b/src/data_profiling/model/typeset_relations.py	2026-07-16 11:09:24
+--- a/src/data_profiling/model/typeset_relations.py
++++ b/src/data_profiling/model/typeset_relations.py
 @@ -1,12 +1,12 @@
  import functools
  from typing import Callable, Dict
@@ -97,8 +97,8 @@
 +    except:  # noqa: E722
 +        return False
 
---- a/src/data_profiling/model/typeset.py	2026-07-16 11:30:20
-+++ b/src/data_profiling/model/typeset.py	2026-07-16 11:06:37
+--- a/src/data_profiling/model/typeset.py
++++ b/src/data_profiling/model/typeset.py
 @@ -236,14 +236,18 @@
          @series_not_empty
          @series_handle_nulls
@@ -122,8 +122,8 @@
          @staticmethod
          def get_relations() -> Sequence[TypeRelation]:
 
---- a/src/data_profiling/model/pandas/describe_numeric_pandas.py	2026-07-16 11:30:20
-+++ b/src/data_profiling/model/pandas/describe_numeric_pandas.py	2026-07-16 11:06:43
+--- a/src/data_profiling/model/pandas/describe_numeric_pandas.py
++++ b/src/data_profiling/model/pandas/describe_numeric_pandas.py
 @@ -3,13 +3,6 @@
  import numpy as np
  import pandas as pd
@@ -161,8 +161,8 @@
          finite_values = present_values
      else:
 
---- a/src/data_profiling/model/pandas/describe_categorical_pandas.py	2026-07-16 11:30:20
-+++ b/src/data_profiling/model/pandas/describe_categorical_pandas.py	2026-07-16 11:07:08
+--- a/src/data_profiling/model/pandas/describe_categorical_pandas.py
++++ b/src/data_profiling/model/pandas/describe_categorical_pandas.py
 @@ -16,6 +16,7 @@
      series_handle_nulls,
      series_hashable,
@@ -188,8 +188,8 @@
      summary["imbalance"] = column_imbalance_score(value_counts, len(value_counts))
  
 
---- a/src/data_profiling/model/pandas/describe_text_pandas.py	2026-07-16 11:30:20
-+++ b/src/data_profiling/model/pandas/describe_text_pandas.py	2026-07-16 11:07:09
+--- a/src/data_profiling/model/pandas/describe_text_pandas.py
++++ b/src/data_profiling/model/pandas/describe_text_pandas.py
 @@ -13,6 +13,7 @@
      series_handle_nulls,
      series_hashable,
@@ -213,8 +213,8 @@
      summary.update({"first_rows": series.head(5)})
  
 
---- a/src/data_profiling/model/pandas/summary_pandas.py	2026-07-16 11:30:20
-+++ b/src/data_profiling/model/pandas/summary_pandas.py	2026-07-16 11:29:25
+--- a/src/data_profiling/model/pandas/summary_pandas.py
++++ b/src/data_profiling/model/pandas/summary_pandas.py
 @@ -1,5 +1,6 @@
  """Compute statistical description of datasets."""
  import multiprocessing
@@ -298,8 +298,8 @@
  
      return sort_column_names(series_description, config.sort)
 
---- a/src/data_profiling/utils/dataframe.py	2026-07-16 11:30:20
-+++ b/src/data_profiling/utils/dataframe.py	2026-07-16 11:06:44
+--- a/src/data_profiling/utils/dataframe.py
++++ b/src/data_profiling/utils/dataframe.py
 @@ -7,9 +7,14 @@
  from typing import Any, Optional
  
@@ -317,8 +317,8 @@
      """Warn the user when an extension is not supported.
  
 
---- a/src/data_profiling/utils/versions.py	2026-07-16 11:30:20
-+++ b/src/data_profiling/utils/versions.py	2026-07-16 11:08:31
+--- a/src/data_profiling/utils/versions.py
++++ b/src/data_profiling/utils/versions.py
 @@ -1,14 +1,11 @@
  try:
      from importlib.metadata import version
@@ -377,8 +377,8 @@
          if version_tuple < (9, 5, 0):
              warnings.warn(
 
---- a/src/data_profiling/visualisation/plot.py	2026-07-16 11:30:20
-+++ b/src/data_profiling/visualisation/plot.py	2026-07-16 11:06:47
+--- a/src/data_profiling/visualisation/plot.py
++++ b/src/data_profiling/visualisation/plot.py
 @@ -876,7 +876,9 @@
          df = dataframe[cols].copy()
          sortbykey = sortby[0]

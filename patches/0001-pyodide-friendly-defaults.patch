@@ -4,10 +4,12 @@
         - Default minify_html to False (skip Rust minify-html)
 - Soft-fail minify when the extension is missing
 - Keep phi_k / numba as soft deps (already soft-imported)
+- Migrate config.py / sample.py from pydantic.v1 to pydantic v2
+- Use public scipy.fft API (scipy.fft._pocketfft breaks under Pyodide)
 
         ---
---- a/src/data_profiling/config.py	2026-07-16 11:30:20
-+++ b/src/data_profiling/config.py	2026-07-16 11:28:50
+--- a/src/data_profiling/config.py
++++ b/src/data_profiling/config.py
 @@ -4,7 +4,7 @@
  from typing import Any, Dict, List, Optional, Tuple, Union
  
@@ -164,8 +166,8 @@
      arg_groups: Dict[str, Any] = {
          "sensitive": {
 
---- a/src/data_profiling/config_default.yaml	2026-07-16 11:30:20
-+++ b/src/data_profiling/config_default.yaml	2026-07-16 11:28:46
+--- a/src/data_profiling/config_default.yaml
++++ b/src/data_profiling/config_default.yaml
 @@ -56,8 +56,8 @@
      mappings:
        t: true
@@ -187,8 +189,8 @@
    # Offline support
    use_local_assets: true
 
---- a/src/data_profiling/config_minimal.yaml	2026-07-16 11:30:20
-+++ b/src/data_profiling/config_minimal.yaml	2026-07-16 11:28:47
+--- a/src/data_profiling/config_minimal.yaml
++++ b/src/data_profiling/config_minimal.yaml
 @@ -56,8 +56,8 @@
      mappings:
        t: true
@@ -210,7 +212,107 @@
    # Offline support
    use_local_assets: true
 
-diff --git a/src/data_profiling/profile_report.py b/src/data_profiling/profile_report.py
+--- a/src/data_profiling/model/sample.py
++++ b/src/data_profiling/model/sample.py
+@@ -1,37 +1,39 @@
+-from typing import List, Optional, TypeVar
+-
+-from multimethod import multimethod
+-from pydantic.v1 import BaseModel
+-
+-from data_profiling.config import Settings
+-
+-T = TypeVar("T")  # type: ignore
+-
+-
+-class Sample(BaseModel):
+-    id: str
+-    data: T  # type: ignore
+-    name: str
+-    caption: Optional[str] = None
+-
+-
+-@multimethod
+-def get_sample(config: Settings, df: T) -> List[Sample]:
+-    raise NotImplementedError()
+-
+-
+-def get_custom_sample(sample: dict) -> List[Sample]:
+-    if "name" not in sample:
+-        sample["name"] = None
+-    if "caption" not in sample:
+-        sample["caption"] = None
+-
+-    samples = [
+-        Sample(
+-            id="custom",
+-            data=sample["data"],
+-            name=sample["name"],
+-            caption=sample["caption"],
+-        )
+-    ]
+-    return samples
++from typing import List, Optional, TypeVar
++
++from multimethod import multimethod
++from pydantic import BaseModel, ConfigDict
++
++from data_profiling.config import Settings
++
++T = TypeVar("T")  # type: ignore
++
++
++class Sample(BaseModel):
++    model_config = ConfigDict(arbitrary_types_allowed=True)
++
++    id: str
++    data: T  # type: ignore
++    name: str
++    caption: Optional[str] = None
++
++
++@multimethod
++def get_sample(config: Settings, df: T) -> List[Sample]:
++    raise NotImplementedError()
++
++
++def get_custom_sample(sample: dict) -> List[Sample]:
++    if "name" not in sample:
++        sample["name"] = None
++    if "caption" not in sample:
++        sample["caption"] = None
++
++    samples = [
++        Sample(
++            id="custom",
++            data=sample["data"],
++            name=sample["name"],
++            caption=sample["caption"],
++        )
++    ]
++    return samples
+
+--- a/src/data_profiling/model/pandas/describe_timeseries_pandas.py
++++ b/src/data_profiling/model/pandas/describe_timeseries_pandas.py
+@@ -2,7 +2,7 @@
+ 
+ import numpy as np
+ import pandas as pd
+-from scipy.fft import _pocketfft
++from scipy.fft import fft as scipy_fft
+ from scipy.signal import find_peaks
+ from statsmodels.tsa.stattools import adfuller
+ 
+@@ -89,7 +89,7 @@
+     Returns:
+         DataFrame with columns 'freq' and 'ampl'.
+     """
+-    data_fft = _pocketfft.fft(series.to_numpy())
++    data_fft = scipy_fft(series.to_numpy())
+     data_psd = np.abs(data_fft) ** 2
+     fftfreq_ = fftfreq(len(data_psd), 1.0)
+     pos_freq_ix = fftfreq_ > 0
+
 --- a/src/data_profiling/profile_report.py
 +++ b/src/data_profiling/profile_report.py
 @@ -427,9 +427,12 @@ class ProfileReport(SerializeReport, ExpectationsReport):

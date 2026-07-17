@@ -10,6 +10,13 @@
 
 /* Common */
 
+{% if style.font_scale != 1.0 %}
+html {
+    /* Scales all rem-based sizing in the report (Bootstrap and this sheet). */
+    font-size: {{ style.font_scale * 100 }}%;
+}
+{% endif %}
+
 html, body {
     margin: 0;
     padding: 0;

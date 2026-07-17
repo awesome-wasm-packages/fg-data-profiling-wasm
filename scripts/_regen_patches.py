@@ -4,6 +4,7 @@
 0001 = Pyodide defaults (minify) against clean upstream
 0002 = pandas 3 / Pyodide runtime compat against clean+0001
 0003 = HTML display helpers against clean+0001+0002
+0004 = configurable font scale against clean+0001+0002+0003
 """
 
 from __future__ import annotations
@@ -48,33 +49,42 @@ DISPLAY_MODIFIED = [
     "src/data_profiling/profile_report.py",
 ]
 
+# Pyodide / Python 3.14 fixes that also live in 0001 (regenerated from src/):
+# - sample.py: pydantic.v1 -> pydantic v2 (matches the config.py migration)
+# - describe_timeseries_pandas.py: use the public scipy.fft API instead of
+#   scipy.fft._pocketfft, which is not importable under Pyodide
+PYODIDE_FIX_FILES = [
+    "src/data_profiling/model/sample.py",
+    "src/data_profiling/model/pandas/describe_timeseries_pandas.py",
+]
+
+FONT_SCALE_FILES = [
+    "src/data_profiling/config.py",
+    "src/data_profiling/config_default.yaml",
+    "src/data_profiling/config_minimal.yaml",
+    "src/data_profiling/report/presentation/flavours/html/templates/wrapper/assets/style.css",
+]
+
 
 def _diff_file(a: pathlib.Path, b: pathlib.Path, rel: str) -> str | None:
-    proc = subprocess.run(
-        ["diff", "-u", str(a), str(b)], capture_output=True, text=True
-    )
+    # capture bytes: text=True would translate CRLF to LF and corrupt hunks
+    # for upstream files stored with CRLF line endings (e.g. model/typeset*.py)
+    proc = subprocess.run(["diff", "-u", str(a), str(b)], capture_output=True)
     if proc.returncode not in (0, 1):
-        raise SystemExit(proc.stderr or f"diff failed for {rel}")
+        raise SystemExit(proc.stderr.decode() or f"diff failed for {rel}")
     if proc.returncode == 0:
         return None
     # Rewrite paths and drop diff timestamps so regenerations stay stable.
-    lines = []
-    for line in proc.stdout.splitlines(True):
-        if line.startswith("--- "):
-            lines.append(f"--- a/{rel}\n")
-        elif line.startswith("+++ "):
-            lines.append(f"+++ b/{rel}\n")
-        else:
-            lines.append(line)
+    lines = proc.stdout.decode("utf-8").splitlines(True)
+    lines[0] = f"--- a/{rel}\n"
+    lines[1] = f"+++ b/{rel}\n"
     return "".join(lines)
 
 
 def _diff_added(b: pathlib.Path, rel: str) -> str:
-    proc = subprocess.run(
-        ["diff", "-u", "/dev/null", str(b)], capture_output=True, text=True
-    )
+    proc = subprocess.run(["diff", "-u", "/dev/null", str(b)], capture_output=True)
     lines = []
-    for line in proc.stdout.splitlines(True):
+    for line in proc.stdout.decode("utf-8").splitlines(True):
         if line.startswith("+++ "):
             lines.append(f"+++ b/{rel}\n")
         elif line.startswith("--- "):
@@ -107,7 +117,9 @@ def _extract_file_hunk(patch_text: str, rel: str) -> str:
         if line.startswith("--- a/") or line.startswith("--- /dev/null"):
             break
         out.append(line)
-    return "".join(out)
+    # normalize to one trailing newline; otherwise the blank separator line
+    # added by _write_patch's join accumulates on every regeneration
+    return "".join(out).rstrip("\n") + "\n"
 
 
 def _write_patch(path: pathlib.Path, subject: str, body_lines: list[str], notes: str) -> None:
@@ -125,6 +137,9 @@ def _write_patch(path: pathlib.Path, subject: str, body_lines: list[str], notes:
     print(f"wrote {path}")
 
 
+# NOTE: patches are applied without --whitespace=fix — some upstream files
+# have CRLF line endings and the patches are byte-accurate; "fixing" the
+# whitespace would strip the CRs and break the byte-for-byte round trip.
 def _git_apply(base: pathlib.Path, patch: pathlib.Path) -> None:
     subprocess.run(
         ["git", "init", "-q"],
@@ -132,7 +147,7 @@ def _git_apply(base: pathlib.Path, patch: pathlib.Path) -> None:
         check=True,
     )
     subprocess.run(
-        ["git", "apply", "--whitespace=fix", str(patch)],
+        ["git", "apply", str(patch)],
         cwd=base,
         check=True,
     )
@@ -143,13 +158,26 @@ def main() -> None:
         raise SystemExit(f"usage: {sys.argv[0]} CLEAN_UPSTREAM_ROOT")
     clean = pathlib.Path(sys.argv[1])
 
-    # --- 0001: minify-only ---
+    # --- 0001: minify + Pyodide fixes ---
+    # Diff against our tree with 0004 reverse-applied, so the 0001 config
+    # diffs (which share config.py and the yaml files with 0004) do not
+    # absorb the font-scale hunks.
+    ours_tmp = tempfile.TemporaryDirectory()
+    ours = pathlib.Path(ours_tmp.name)
+    shutil.copytree(ROOT / "src", ours / "src")
+    subprocess.run(["git", "init", "-q"], cwd=ours, check=True)
+    subprocess.run(
+        ["git", "apply", "-R", str(PATCH_DIR / "0004-configurable-font-scale.patch")],
+        cwd=ours,
+        check=True,
+    )
+
     old_0001 = (PATCH_DIR / "0001-pyodide-friendly-defaults.patch").read_text()
     chunks_0001: list[str] = []
-    for rel in MINIFY_FILES:
+    for rel in MINIFY_FILES + PYODIDE_FIX_FILES:
         if rel.endswith("profile_report.py"):
             continue
-        body = _diff_file(clean / rel, ROOT / rel, rel)
+        body = _diff_file(clean / rel, ours / rel, rel)
         if body:
             chunks_0001.append(body)
 
@@ -161,7 +189,9 @@ def main() -> None:
         chunks_0001,
         "- Default minify_html to False (skip Rust minify-html)\n"
         "- Soft-fail minify when the extension is missing\n"
-        "- Keep phi_k / numba as soft deps (already soft-imported)",
+        "- Keep phi_k / numba as soft deps (already soft-imported)\n"
+        "- Migrate config.py / sample.py from pydantic.v1 to pydantic v2\n"
+        "- Use public scipy.fft API (scipy.fft._pocketfft breaks under Pyodide)",
     )
 
     # --- 0002: against clean+0001 ---
@@ -204,7 +234,7 @@ def main() -> None:
             "0002-pandas3-compat.patch",
         ):
             subprocess.run(
-                ["git", "apply", "--whitespace=fix", str(PATCH_DIR / name)],
+                ["git", "apply", str(PATCH_DIR / name)],
                 cwd=base,
                 check=True,
             )
@@ -225,6 +255,41 @@ def main() -> None:
         "Applied after 0001 and 0002.\n\n"
         "- ProfileReport.display() via js.render (PyConsole) or notebook iframe\n"
         "- _repr_html_() returns an iframe HTML string (no IPython required)",
+    )
+
+    # --- 0004: against clean+0001+0002+0003 ---
+    with tempfile.TemporaryDirectory() as tmp:
+        base = pathlib.Path(tmp)
+        shutil.copytree(clean / "src", base / "src")
+        subprocess.run(["git", "init", "-q"], cwd=base, check=True)
+        for name in (
+            "0001-pyodide-friendly-defaults.patch",
+            "0002-pandas3-compat.patch",
+            "0003-html-display.patch",
+        ):
+            subprocess.run(
+                ["git", "apply", str(PATCH_DIR / name)],
+                cwd=base,
+                check=True,
+            )
+
+        chunks_0004: list[str] = []
+        for rel in FONT_SCALE_FILES:
+            body = _diff_file(base / rel, ROOT / rel, rel)
+            if body:
+                chunks_0004.append(body)
+
+    if not chunks_0004:
+        raise SystemExit("0004 would be empty; no font-scale diffs found in src/")
+
+    _write_patch(
+        PATCH_DIR / "0004-configurable-font-scale.patch",
+        "Configurable report font scale",
+        chunks_0004,
+        "Applied after 0003-html-display.patch.\n\n"
+        "- Add html.style.font_scale option (default 1.0) to Style config\n"
+        "- Emit html { font-size: <scale*100>% } in style.css when scale != 1\n"
+        "- Scales all rem-based sizing, for embedding the report in an iframe",
     )
 
 
