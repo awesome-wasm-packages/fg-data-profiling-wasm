@@ -211,6 +211,11 @@ class Style(BaseModel):
     # HTML Theme (optional, default: None)
     theme: Optional[Theme] = None
 
+    # Scale factor applied to the report root font size (1.0 = browser default,
+    # usually 16px). Since the report is sized in rem units, this scales all
+    # text and rem-based spacing, e.g. 0.875 for a 14px base.
+    font_scale: float = Field(default=1.0, gt=0)
+
     # Labels used for comparing reports (private attribute)
     _labels: List[str] = PrivateAttr(default_factory=lambda: ["_"])
 

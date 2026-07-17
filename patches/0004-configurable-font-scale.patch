@@ -1,0 +1,63 @@
+        From: awesome-wasm-packages <noreply@local>
+        Subject: [PATCH] Configurable report font scale
+
+        Applied after 0003-html-display.patch.
+
+- Add html.style.font_scale option (default 1.0) to Style config
+- Emit html { font-size: <scale*100>% } in style.css when scale != 1
+- Scales all rem-based sizing, for embedding the report in an iframe
+
+        ---
+--- a/src/data_profiling/config.py
++++ b/src/data_profiling/config.py
+@@ -211,6 +211,11 @@
+     # HTML Theme (optional, default: None)
+     theme: Optional[Theme] = None
+ 
++    # Scale factor applied to the report root font size (1.0 = browser default,
++    # usually 16px). Since the report is sized in rem units, this scales all
++    # text and rem-based spacing, e.g. 0.875 for a 14px base.
++    font_scale: float = Field(default=1.0, gt=0)
++
+     # Labels used for comparing reports (private attribute)
+     _labels: List[str] = PrivateAttr(default_factory=lambda: ["_"])
+ 
+
+--- a/src/data_profiling/config_default.yaml
++++ b/src/data_profiling/config_default.yaml
+@@ -215,6 +215,7 @@
+   style:
+     theme: null
+     logo: ""
++    font_scale: 1.0
+     primary_colors:
+       - "#0d6efd"
+       - "#dc3545"
+
+--- a/src/data_profiling/config_minimal.yaml
++++ b/src/data_profiling/config_minimal.yaml
+@@ -214,6 +214,7 @@
+   style:
+     theme: null
+     logo: ""
++    font_scale: 1.0
+     primary_colors:
+       - "#0d6efd"
+       - "#dc3545"
+
+--- a/src/data_profiling/report/presentation/flavours/html/templates/wrapper/assets/style.css
++++ b/src/data_profiling/report/presentation/flavours/html/templates/wrapper/assets/style.css
+@@ -10,6 +10,13 @@
+ 
+ /* Common */
+ 
++{% if style.font_scale != 1.0 %}
++html {
++    /* Scales all rem-based sizing in the report (Bootstrap and this sheet). */
++    font-size: {{ style.font_scale * 100 }}%;
++}
++{% endif %}
++
+ html, body {
+     margin: 0;
+     padding: 0;

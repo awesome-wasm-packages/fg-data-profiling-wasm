@@ -215,6 +215,7 @@ html:
   style:
     theme: null
     logo: ""
+    font_scale: 1.0
     primary_colors:
       - "#0d6efd"
       - "#dc3545"

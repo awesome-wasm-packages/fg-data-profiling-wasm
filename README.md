@@ -21,7 +21,7 @@ Optional native extras remain under `[project.optional-dependencies] native` for
 
 ```
 src/                  # vendored upstream + patches
-patches/              # 0001 pyodide + 0002 pandas3 + 0003 display (reapplied on sync)
+patches/              # 0001 pyodide + 0002 pandas3 + 0003 display + 0004 font scale (reapplied on sync)
 scripts/sync-upstream.sh
 upstream.lock.json    # pinned upstream ref + commit
 pyodide/              # install helper + dependency matrix
